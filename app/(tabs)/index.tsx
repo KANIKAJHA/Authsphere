@@ -1,98 +1,57 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import React, { useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { useEnvironment } from '../../src/hooks/useEnvironment'; // Path update kiya hai (../../)
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { signature, data, scanRoom } = useEnvironment();
+  const [isScanning, setIsScanning] = useState(false);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const offset = useSharedValue(15);
+  const animatedStyles = useAnimatedStyle(() => ({
+    transform: [{ translateY: withRepeat(withTiming(-offset.value, { duration: 2500 }), -1, true) }],
+  }));
+
+  const handleScan = () => {
+    setIsScanning(true);
+    setTimeout(() => {
+      scanRoom();
+      setIsScanning(false);
+    }, 2000); 
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.header}>AUTHSPHERE 🛡️</Text>
+      
+      <Animated.View style={[styles.sphere, animatedStyles]}>
+        {isScanning ? (
+          <ActivityIndicator size="large" color="#00f2fe" />
+        ) : (
+          <Text style={styles.sphereText}>{signature ? "ROOM SECURED" : "READY"}</Text>
+        )}
+      </Animated.View>
+
+      <View style={styles.dataBox}>
+        <Text style={styles.dataLabel}>📡 WIFI STATE: <Text style={styles.value}>{data.wifi}</Text></Text>
+        <Text style={styles.dataLabel}>🔑 SIGNATURE: <Text style={styles.value}>{signature || "--------"}</Text></Text>
+      </View>
+
+      <TouchableOpacity style={styles.btn} onPress={handleScan} disabled={isScanning}>
+        <Text style={styles.btnText}>{isScanning ? "SCANNING SPACE..." : "AUTHENTICATE ROOM"}</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  container: { flex: 1, backgroundColor: '#020617', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  header: { color: '#00f2fe', fontSize: 30, fontWeight: 'bold', letterSpacing: 4, marginBottom: 40 },
+  sphere: { width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(0, 242, 254, 0.05)', borderWidth: 1, borderColor: '#00f2fe', justifyContent: 'center', alignItems: 'center', shadowColor: '#00f2fe', shadowRadius: 15, marginBottom: 40 },
+  sphereText: { color: '#fff', fontWeight: 'bold' },
+  dataBox: { width: '100%', padding: 20, backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 12, marginBottom: 40 },
+  dataLabel: { color: '#94a3b8', fontSize: 13, marginBottom: 5 },
+  value: { color: '#00f2fe', fontWeight: 'bold' },
+  btn: { backgroundColor: '#00f2fe', width: '100%', padding: 18, borderRadius: 10 },
+  btnText: { textAlign: 'center', color: '#020617', fontWeight: 'bold' }
 });
