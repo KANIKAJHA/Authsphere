@@ -1,78 +1,140 @@
+// @ts-nocheck
 import { useState, useEffect } from 'react';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Haptics from 'expo-haptics';
 
 export const useEnvironment = () => {
   const [signature, setSignature] = useState(null);
+  const [data, setData] = useState({ wifi: 'Initializing...', signal: 'N/A' });
   const [isBreached, setIsBreached] = useState(false);
-  const [data, setData] = useState({ wifi: 'Not Scanned', signal: '---' });
+  const [isScanning, setIsScanning] = useState(false);
+  const [breachLogs, setBreachLogs] = useState([]);
 
-  // 1. App load hote hi saved Master Key load karo
+  // Discord Webhook (Optional: Presentation ke liye yahan URL daal sakte ho)
+  const DISCORD_WEBHOOK_URL = 'YOUR_DISCORD_WEBHOOK_URL_HERE';
+
   useEffect(() => {
-    const loadSavedData = async () => {
-      try {
-        const savedSig = await AsyncStorage.getItem('room_sig');
-        if (savedSig) setSignature(savedSig);
-      } catch (e) {
-        console.log("Error loading saved data");
-      }
-    };
-    loadSavedData();
+    loadInitialData();
   }, []);
+
+  const loadInitialData = async () => {
+    try {
+      const savedSig = await AsyncStorage.getItem('room_sig');
+      const savedLogs = await AsyncStorage.getItem('breach_logs');
+      if (savedSig) setSignature(savedSig);
+      if (savedLogs) setBreachLogs(JSON.parse(savedLogs) || []);
+    } catch (e) {
+      console.error("Error loading stored data", e);
+    }
+  };
+
+  const createBreachLog = async (reason) => {
+    const newLog = {
+      id: Date.now().toString(),
+      time: new Date().toLocaleTimeString(),
+      reason: reason,
+    };
+
+    const updatedLogs = [newLog, ...breachLogs];
+    setBreachLogs(updatedLogs);
+    await AsyncStorage.setItem('breach_logs', JSON.stringify(updatedLogs));
+
+    // Remote Sync
+    try {
+      if (DISCORD_WEBHOOK_URL !== 'YOUR_DISCORD_WEBHOOK_URL_HERE') {
+        await fetch(DISCORD_WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: "🚨 **ADMIN ALERT: ENVIRONMENTAL DNA MISMATCH**",
+            embeds: [{
+              title: "AuthSphere Breach Detected",
+              color: 16711680,
+              fields: [
+                { name: "Reason", value: reason, inline: true },
+                { name: "Timestamp", value: newLog.time, inline: true }
+              ],
+              footer: { text: "Device: Nexus-Alpha-Secure" }
+            }]
+          })
+        });
+      }
+    } catch (e) {
+      console.log("Remote logging skipped (Network/URL issue).");
+    }
+  };
 
   const scanRoom = async () => {
     try {
+      setIsScanning(true);
+      // Scan delay for professional presentation feel
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
+      // 1. Fetch Network Information (Privacy-First: No Location used)
       const netState = await Network.getNetworkStateAsync();
+      const ipAddress = await Network.getIpAddressAsync();
       
-      // ✅ FIX: String based check taaki 'undefined' wala error na aaye
-      // Hum check kar rahe hain ki type 'WIFI' hai ya nahi
-      const netType = netState.type ? netState.type.toUpperCase() : "NONE";
-      const isWifi = netType === 'WIFI';
+      const details = netState.details || {};
+      const gateway = details.gateway || "NO_GATEWAY"; 
+      const currentType = netState.type ? netState.type.toLowerCase() : 'unknown';
       
-      // Agar WiFi hai toh SECURE, agar Mobile Data (CELLULAR) hai toh UNSAFE
-      const currentNetworkType = isWifi ? "SECURE-WIFI-ZONE" : "UNSAFE-MOBILE-DATA";
-      const currentScanHash = `AUTH-${currentNetworkType}`;
+      // 2. Signal Fingerprinting (Sensitive Thresholding)
+      // Dividing by 10 creates specific 'Zones' (0-10, 11-20, etc.)
+      const strength = details.strength || 0;
+      const strengthZone = Math.floor(strength / 10); 
+
+      // 3. MASTER DNA HASH (Triple-Shield Logic)
+      // Combo of: Network Type + Local IP + Router Gateway + Signal Zone
+      const currentScanHash = `DNA-${currentType}-${ipAddress}-${gateway}-${strengthZone}`;
       
+      console.log("DEBUG: Current DNA ->", currentScanHash);
+
       const masterSig = await AsyncStorage.getItem('room_sig');
 
-      // 🚨 Logic: Agar Master Key exist karti hai aur naye scan se alag hai toh BREACH
-      if (masterSig && masterSig !== currentScanHash) {
-        setIsBreached(true);
-        // Phone vibrate karega (Emergency vibe)
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      } else {
-        // Pehli baar registration ya Match successful
-        if (!masterSig) {
-          await AsyncStorage.setItem('room_sig', currentScanHash);
-          setSignature(currentScanHash);
+      if (masterSig) {
+        // STRICT COMPARISON
+        if (masterSig !== currentScanHash) {
+          setIsBreached(true);
+          
+          let reason = "ENV_MISMATCH";
+          const masterParts = masterSig.split('-');
+          
+          if (masterParts[1] !== currentType) {
+            reason = "NETWORK_TYPE_HANDOVER";
+          } else if (masterParts[2] !== ipAddress || masterParts[3] !== gateway) {
+            reason = "UNAUTHORIZED_NETWORK_ROUTING";
+          } else {
+            reason = "SIGNAL_PERIMETER_BREACH";
+          }
+          
+          await createBreachLog(reason);
+        } else {
+          setIsBreached(false);
         }
+      } else {
+        // Initial setup: Lock the DNA signature
+        await AsyncStorage.setItem('room_sig', currentScanHash);
+        setSignature(currentScanHash);
         setIsBreached(false);
       }
 
-      // UI Labels update karo
       setData({ 
-        wifi: isWifi ? "TRUSTED_WIFI_STABLE" : "MOBILE_DATA_ALERT", 
-        signal: isWifi ? "92 dBm" : "38 dBm"
+        wifi: currentType === 'wifi' ? `IP: ${ipAddress.slice(-7)}` : "CELLULAR_DATA", 
+        signal: `${strength}% (Zone: ${strengthZone})` 
       });
 
-    } catch (error) {
-      console.error("Scan Error:", error);
-      setData({ wifi: "SCAN_ERROR", signal: "N/A" });
-    }
-  };
-
-  // Master Key reset karne ke liye function
-  const resetAuth = async () => {
-    try {
-      await AsyncStorage.removeItem('room_sig');
-      setSignature(null);
-      setIsBreached(false);
-      setData({ wifi: 'Not Scanned', signal: '---' });
+      setIsScanning(false);
     } catch (e) {
-      console.log("Error resetting data");
+      console.error("Scanning Process Error:", e);
+      setIsScanning(false);
     }
   };
 
-  return { signature, data, scanRoom, isBreached, resetAuth };
+  const resetAuth = async () => {
+    await AsyncStorage.removeItem('room_sig');
+    setSignature(null);
+    setIsBreached(false);
+  };
+
+  return { signature, data, scanRoom, isBreached, isScanning, resetAuth, breachLogs };
 };
