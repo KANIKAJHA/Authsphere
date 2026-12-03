@@ -50,5 +50,5 @@ Join our community of developers creating universal apps.
 - [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
 
 ## deployed apk of this project 
-https://expo.dev/accounts/kanikajha/projects/AuthSphere/builds/fd53657c-491d-43f5-a571-58c7565fb033
+https://expo.dev/accounts/kanikajha/projects/AuthSphere/builds/3ae7bcde-0e17-4ae5-b732-3f4aca4c3de3
 
